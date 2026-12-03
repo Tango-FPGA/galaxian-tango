@@ -14,6 +14,7 @@ input port, `vblank`. Licences: `NOTICE`.
 | File | sha256 |
 |---|---|
 | `hiscore.v` | `488060e5bcdb26238555562f3aa40fb4818fdda114a2b2088b8d15d8cf0789a8` (upstream's: `668f30e0...`) |
+| `pause.v` | `5e8adb5ccfc6998524c0d4a42ed6cd357f76935cbf5ad0647a8661bca0f8fe3b` (byte-identical to upstream's `rtl/pause.v`) |
 | `T80/T80_Pack.vhd` | `90d5ea223629b169b25167de9ce2940b29a72cce24ede4a001a508d70ed7b193` |
 | `T80/T80_ALU.vhd` | `823a062b8be873505ac16e627351a5105101243a11483bf8f2446214893b739e` |
 | `T80/T80_MCode.vhd` | `0e24fa45984d9a51a8dc7b2608fa6d616c8a52accbad0524a4852f9c78230ed8` |
@@ -28,5 +29,6 @@ and `T80se` use `work.T80_Pack`).
 Upstream's `hiscore.v` has LF line endings (sha256 `668f30e01f0062e1fc120c9b1d6f7228dd428ede5943c2ff649ebfcb3364e697`;
 the same text with CRLF, as galaga-tango kept it before the fix, is `856b392d...`).
 
-Not vendored: the game-logic VHDL, which the Tango authors rewrite from the schematics (`NOTICE`), `pause.v`, the
-T80 variants the core does not instantiate, and the RAM, PLL and TTL helpers.
+`pause.v` is upstream's `rtl/pause.v` (Pause_MiSTer), byte-identical.
+
+Not vendored: the game-logic VHDL, which the Tango authors rewrite from the schematics (`NOTICE`), the T80 variants the core does not instantiate, and the RAM, PLL and TTL helpers.

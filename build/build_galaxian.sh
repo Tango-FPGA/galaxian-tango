@@ -38,7 +38,7 @@ DTAG=""; [ -n "$(git status --porcelain --untracked-files=all -- rtl build/*.sh 
 # rtl/tango/*.v except the overlay, which only a dev build compiles
 TANGO_V=""
 for f in "$ROOT"/rtl/tango/*.v; do [ "$(basename "$f")" = gx_dbg_ov.v ] || TANGO_V="$TANGO_V $f"; done
-FILES="$WRAP $ROOT/rtl/galaxian_clocks.v $ROOT/rtl/pll_galaxian_mod.v$TANGO_V $GX_VERILOG $ROOT/rtl/galaxian/hiscore.v"
+FILES="$WRAP $ROOT/rtl/galaxian_clocks.v $ROOT/rtl/pll_galaxian_mod.v$TANGO_V $GX_VERILOG $ROOT/rtl/galaxian/hiscore.v $ROOT/rtl/galaxian/pause.v"
 for u in $GX_UNITS; do FILES="$FILES $GHO/$u.v"; done
 VTAG=""
 if [ "${DBGOV:-0}" = 1 ]; then

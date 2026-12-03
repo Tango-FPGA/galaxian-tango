@@ -37,6 +37,9 @@ Vendored upstream files (rtl/galaxian/; rtl/galaxian/README.md has each file's s
     input port, vblank; T5, the start check of the second and later entries waits for the config tables to follow
     the entry counter, so it reads that entry's own first byte.  The parameters are unchanged.  The changes were
     made first in galaga-tango's copy of the module (the same authors).
+  - rtl/galaxian/pause.v: "Generic pause handling for MiSTer cores" (https://github.com/JimmyStones/Pause_MiSTer,
+    as in MiSTer-devel/Arcade-Galaxian_MiSTer), unchanged, Copyright (c) 2021 Jim Gregory, GNU General Public
+    License, version 3 or (at your option) any later version, as its header says.
 
 Text B (Daniel Wallner, T80):
 

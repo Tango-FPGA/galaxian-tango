@@ -1,6 +1,6 @@
 # galaxian-tango -- the Galaxian family for the Tango FPGA system
 
-**Version 2026-12-02** (date code `20261202`)
+**Version 2026-12-03** (date code `20261203`)
 
 galaxian-tango runs the **Namco Galaxian arcade hardware and its relatives** on the Tango FPGA system for the
 **Sipeed Tang Console 138K**: Galaxian, Moon Cresta, King and Balloon (with its speech board), UniWar S, Pisces, Black
@@ -34,7 +34,7 @@ BL616 (older versions cannot select the game or load the hi-score table), and
 card"), and your own ROM sets in MAME's format.
 
 The core is in this repository's **`releases/`** folder, one file per release named `Arcade-galaxian_<YYYYMMDD>.bin`
-(this version: `releases/Arcade-galaxian_20261202.bin`). Take the latest (the newest date) and copy it to the
+(this version: `releases/Arcade-galaxian_20261203.bin`). Take the latest (the newest date) and copy it to the
 card's `/_Arcade/cores/` under the same name.
 
 | On the card | What |
@@ -69,14 +69,23 @@ Launch a game from the launcher's Arcade list. The menu (Start + Select on a pad
   CCW). Choose CW or CCW to stand the game upright on a landscape screen, or Normal for a screen turned on its side.
 - **Audio Boost**: +15 dB (the default), 4x, 2x or No. "No" is the board's own level; the boost raises it with a
   soft knee instead of clipping.
+- **Pause when OSD is open** (default On): the game freezes while the menu is open and runs on when it closes.
+- **Dim video after 10s** (default On): a paused game's picture drops to half brightness after 10 seconds, against
+  screen burn-in, and comes back when the pause ends.
 - **DIP Switches**: each game's switches from its `.mra` (Lives, Bonus, Coinage, Cabinet and the game's own), set and
   saved per game. Cabinet Cocktail flips the picture for player 2's turn, as the board does.
 - **Reset**, **Reset and close OSD**.
 
-The core's buttons are **Fire, Start 1P, Start 2P, Coin, Service**; a button a game does not read is shown as "-" in
-its `.mra`. The `.mra` files set no default layout: define the buttons for your pad in the menu (System, Define
-buttons) and save. The ship or player moves with the pad's d-pad. Both pads drive the one control panel, and either
-pad's Coin drops a coin.
+The core's buttons are **Fire, Start 1P, Start 2P, Coin, Service, Pause**; a button a game does not read is shown as
+"-" in its `.mra`. With no saved layout the firmware maps them by name: Fire on A (Circle on a DualShock 4), Start 1P
+on Start (Options), Start 2P on Select (Share), Coin on R (R1) and Pause on L (L1); Service has no button. System,
+then Define buttons, changes the layout; System, then Save settings, keeps it. The ship or player moves with the pad's
+d-pad. Both pads drive the one control panel, and either pad's Coin drops a coin.
+
+**Pause:** press Pause once to freeze the game (sound included) and again to go on; Reset also ends a pause.
+
+**Devil Fish** had a 4-way joystick: the core passes the d-pad through the same 4-way rule as MAME, so a diagonal
+moves the fish the way the original stick would. The other games read the d-pad as it is.
 
 **Hi-scores:** the games whose `.mra` declares a hi-score table keep it between launches: the firmware saves the table
 as a `.nvm` file when you leave the game for the launcher and loads it again at the next launch.
@@ -114,7 +123,7 @@ failed; the `.txt` holds the gate's report, the resource use and the netlists' s
 on-screen debug overlay (`rtl/tango/gx_dbg_ov.v`, written by `tools/gen_gx_dbg_ov.py`); release builds leave it out.
 
 `TANGO_BUILD_DATE=<YYMMDD>` sets the build date the menu shows (`V,v<YYMMDD>`; the default is today); this release's
-`releases/Arcade-galaxian_20261202.bin` was built with `TANGO_BUILD_DATE=261124`, and the same command with that
+`releases/Arcade-galaxian_20261203.bin` was built with `TANGO_BUILD_DATE=261203`, and the same command with that
 date rebuilds it bit for bit (Gowin V1.9.11.03, GHDL 4.1.0). The build's timing depends on placement, which changes
 with the build date: if its STA gate fails, build again with another `TANGO_BUILD_DATE`.
 
@@ -127,7 +136,7 @@ with the build date: if its STA gate fails, build again with another `TANGO_BUIL
 | `rtl/tango_galaxian.v` | the core (module `tango_core`): the framework's interface around `gx_top`, the ROM / DIP / hi-score downloads, the pads, rotation, audio and the Audio Boost |
 | `rtl/galaxian_clocks.v`, `rtl/pll_galaxian_mod.v` | the core's clock: 50 MHz to 24.576 MHz (+11 ppm) |
 | `rtl/tango/` | the wrapper's own modules: the download decode, the hi-score reset sequencer, the pad map, the Audio Boost `tg16_aboost.v`, the dev build's debug overlay `gx_dbg_ov.v` |
-| `rtl/galaxian/` | the T80 CPU from Arcade-Galaxian_MiSTer, unchanged, and MiSTer's hi-score module `hiscore.v` with five changes (`rtl/galaxian/README.md`: the commit and each file's sha256) |
+| `rtl/galaxian/` | the T80 CPU from Arcade-Galaxian_MiSTer, unchanged, MiSTer's hi-score module `hiscore.v` with five changes, and Jim Gregory's `pause.v` (Pause_MiSTer), unchanged (`rtl/galaxian/README.md`: the commit and each file's sha256) |
 | `mra/` | the `.mra` files: one per game, clones and bootlegs in `mra/_alternatives/` |
 | `build/` | the Gowin build, the GHDL netlist script and its file list, the core's timing constraints |
 | `tools/` | the netlist post-processors (`ghdl_fix_verilog.py`, `ghdl_suffix_modules.py`), the generators of the sound, mixer, filter and colour constants in `rtl/gx/` (`gx_snd_coefs.py`, `gx_snd_consts.py`, `gx_mix_coefs.py`, `gx_kb_filter.py`, `gx_colour_levels.py`) and of the debug overlay (`gen_gx_dbg_ov.py`) |
@@ -143,6 +152,7 @@ The Tango authors' files are **GPL-3.0-or-later** (`LICENSE`), `Copyright (c) 20
   `NOTICE` reproduces.
 - **`rtl/galaxian/hiscore.v`**, MiSTer's hi-score module (Copyright (c) 2021 Alan Steremberg and Jim Gregory),
   GPL-3.0-or-later, with the Tango authors' changes.
+- **`rtl/galaxian/pause.v`**, Pause_MiSTer (Copyright (c) 2021 Jim Gregory), GPL-3.0-or-later, unchanged.
 - The `.mra` files are made from MiSTer's. They contain no ROM data, except the two homebrew games' files
   (`mra/Clean Sweep.mra`, `mra/Mr. Do Nightmare.mra`), which carry their program inline as published in MiSTer's
   Arcade-Galaxian release; `NOTICE` says what is known about that data.

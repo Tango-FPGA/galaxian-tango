@@ -26,7 +26,7 @@ module tango_core (
     wire [15:0] dn_addr;            // S3 -> S7
     wire [7:0]  dn_data;            // S3 -> S7
     wire        dn_wr;              // S3 -> S7
-    wire [7:0]  mod;                // S3 -> S7, S10
+    wire [7:0]  mod;                // S3 -> S6, S7, S10
     wire [1:0]  mod_src;            // S3 -> S10
     wire [23:0] dsw;                // S3 -> S7, S10
     wire        dsw_seen;           // S3 -> S10
@@ -39,9 +39,10 @@ module tango_core (
     wire [7:0]  hs_d;               // S5 -> S7
     wire        hs_we;              // S5 -> S7
     wire [7:0]  hs_q;               // S7 -> S5
-    wire        hs_pause;           // S5: hiscore.v pause_cpu (looped back to its own paused input)
+    wire        hs_pause;           // S5: hiscore.v pause_cpu (into pause.v's pause_request)
     wire        hs_configured;      // S5 -> S10
-    wire        cpu_hold;           // S5 -> S7: = hs_pause
+    wire        cpu_hold;           // S5 -> S7, S9: pause.v's pause_cpu (hi-score | J1 Pause | OSD open)
+    wire [7:0]  pix_r, pix_g, pix_b;    // S5 -> S8: gx_r/g/b after pause.v (halved after 10 s paused)
 
     wire        p1_up, p1_down, p1_left, p1_right, p1_fire;     // S6 -> S7
     wire        p2_up, p2_down, p2_left, p2_right, p2_fire;     // S6 -> S7
@@ -82,13 +83,18 @@ module tango_core (
     // SECTION 2: menu
     //
     // Drives: conf_char, status_menumask.  Reads: conf_addr.
-    // J1: pad bits 4-8 (gx_pad_map).  Bits 10 and 11 stay unnamed: the firmware opens the in-core menu on them
-    // (Start + Select).
+    // J1: pad bits 4-8 (gx_pad_map), bit 9 Pause (pause.v, section 5).  Bits 10 and 11 stay unnamed: the firmware
+    // opens the in-core menu on them (Start + Select).  "jn" is the firmware's default guess (menu-tango
+    // tango_padmap.c map_joystick): Fire A, Start 1P Start, Start 2P Select, Coin R, Service none, Pause L; without
+    // it the name "Pause" would be guessed onto Start, the button of Start 1P.  Status: [0] Reset, [2:1] Audio Boost,
+    // [3] Debug overlay (GX_DBG_OV builds), [4] Pause when OSD is open (0 On), [5] Dim video after 10s (0 On).
     localparam CONF_STR = {
         "Galaxian;;",
         "-;",
         `TANGO_VIDEO_CONF,
         "O[2:1],Audio Boost,+15 dB,4x,2x,No;",
+        "O[4],Pause when OSD is open,On,Off;",
+        "O[5],Dim video after 10s,On,Off;",
 `ifdef GX_DBG_OV
         "O[3],Debug overlay,On,Off;",
 `endif
@@ -98,7 +104,8 @@ module tango_core (
         "-;",
         "DIP;",
         "-;",
-        "J1,Fire,Start 1P,Start 2P,Coin,Service;",
+        "J1,Fire,Start 1P,Start 2P,Coin,Service,Pause;",
+        "jn,A,Start,Select,R,None,L;",
         "V,",`BUILD_DATE
     };
     tango_conf_rom #(.CONF_STR(CONF_STR)) u_conf (.clk(CLK_PIX), .addr(conf_addr), .q(conf_char));
@@ -121,17 +128,20 @@ module tango_core (
 
     // SECTION 5: hi-score
     //
-    // Drives: hs_addr, hs_d, hs_we, hs_pause, hs_configured, cpu_hold, ioctl_din, ioctl_upload_req (= 0),
-    //         ioctl_upload_index (= 0).
+    // Drives: hs_addr, hs_d, hs_we, hs_pause, hs_configured, cpu_hold, pix_r, pix_g, pix_b, ioctl_din,
+    //         ioctl_upload_req (= 0), ioctl_upload_index (= 0).
     // Reads: clk_sys, game_reset, ioctl_upload, ioctl_download, ioctl_wr, ioctl_addr[24:0], ioctl_index[7:0],
-    //        ioctl_dout, OSD_STATUS, hs_q, gx_vblank, gx_wd_reset.
+    //        ioctl_dout, OSD_STATUS, hs_q, gx_vblank, gx_wd_reset, gx_r, gx_g, gx_b, joystick_0[9], joystick_1[9],
+    //        status[5:4].
     // hiscore.v (vendored, with the T1-T5 changes in its header): the .mra's hi-score table arrives at index 3, the
     // saved dump at index 4 and is written into the game RAM after a reset falling edge (game_reset, the same reset as
     // gx_top's, or gx_top's watchdog reset: the board's watchdog resets the game, and the restore re-arms on every
     // game reset); its start/end checks run once per frame from a vblank rise (T4); an upload of index 4 reads back
-    // the table an OSD-open extraction captured.  Its own pause request is
-    // the only CPU hold (gx_top cpu_hold), and it is looped back as the "paused" acknowledge.  The RAM index is
-    // {0, hs_addr}: 11 bits.  The .mra tables use 2-byte lengths.
+    // the table an OSD-open extraction captured.  Its pause request goes into pause.v (rtl/galaxian/pause.v, MiSTer's
+    // Pause_MiSTer, wired as Arcade-Galaxian.sv 355-364, 478, 511, 521): cpu_hold = (hiscore's request | the J1 Pause
+    // button's toggle | the OSD open, when "Pause when OSD is open" is On) & ~reset, and cpu_hold is hiscore.v's
+    // "paused" acknowledge.  After about 10 s held (CLKSPD 25: 250,000,000 clk_sys clocks, 10.17 s) the picture is
+    // halved when "Dim video after 10s" is On.  The RAM index is {0, hs_addr}: 11 bits.  The .mra tables use 2-byte lengths.
     // The firmware saves on its own schedule: no save request from the core (ioctl_upload_req = 0, autosave = 0).
 `ifndef TANGO_IOCTL_UPLOAD
     GX_needs_TANGO_IOCTL_UPLOAD u_error ();      // hiscore.v's dump upload needs the upload ports: build option
@@ -141,7 +151,7 @@ module tango_core (
         .CFG_LENGTHWIDTH(2)
     ) u_hiscore (
         .clk(clk_sys),
-        .paused(hs_pause),
+        .paused(cpu_hold),
         .reset(game_reset | gx_wd_reset),
         .vblank(gx_vblank),
         .autosave(1'b0),
@@ -163,18 +173,27 @@ module tango_core (
         .pause_cpu(hs_pause),
         .configured(hs_configured)
     );
-    assign cpu_hold           = hs_pause;
+    // reset = game_reset: a game reset (the launch, Reset, a DIP change) clears a button pause, as upstream's reset
+    pause #(.RW(8), .GW(8), .BW(8), .CLKSPD(25)) u_pause (
+        .clk_sys(clk_sys), .reset(game_reset),
+        .user_button(joystick_0[9] | joystick_1[9]),    // J1 Pause, either pad
+        .pause_request(hs_pause),
+        .options({~status[5], ~status[4]}),             // [1] dim video (O[5] 0 = On), [0] pause in OSD (O[4] 0 = On)
+        .OSD_STATUS(OSD_STATUS),
+        .r(gx_r), .g(gx_g), .b(gx_b),
+        .pause_cpu(cpu_hold),
+        .rgb_out({pix_r, pix_g, pix_b}));
     assign ioctl_upload_req   = 1'b0;
     assign ioctl_upload_index = 8'd0;
 
     // SECTION 6: pads
     // The pad map (rtl/tango/gx_pad_map.v).
     // Drives: p1_up, p1_down, p1_left, p1_right, p1_fire, p2_up, p2_down, p2_left, p2_right, p2_fire, start1, start2,
-    //         coin, test.  Reads: clk_sys, joystick_0, joystick_1.
-    // gx_pad_map u_pads (.clk(clk_sys), .joystick_0(joystick_0), .joystick_1(joystick_1), and each output port to
+    //         coin, test.  Reads: clk_sys, mod, joystick_0, joystick_1.
+    // gx_pad_map u_pads (.clk(clk_sys), .mod(mod), .joystick_0(joystick_0), .joystick_1(joystick_1), and each output port to
     //     the wire of the same name).
     gx_pad_map u_pads (
-        .clk(clk_sys), .joystick_0(joystick_0), .joystick_1(joystick_1),
+        .clk(clk_sys), .mod(mod), .joystick_0(joystick_0), .joystick_1(joystick_1),
         .p1_up(p1_up), .p1_down(p1_down), .p1_left(p1_left), .p1_right(p1_right), .p1_fire(p1_fire),
         .p2_up(p2_up), .p2_down(p2_down), .p2_left(p2_left), .p2_right(p2_right), .p2_fire(p2_fire),
         .start1(start1), .start2(start2), .coin(coin), .test(test)
@@ -205,7 +224,7 @@ module tango_core (
     //
     // Drives: CLK_VIDEO, CE_PIXEL, VGA_R/G/B, VGA_HS, VGA_VS, VGA_DE, VGA_SL, VIDEO_SCALE, VIDEO_CROP_SIZE,
     //         VIDEO_CROP_OFF, HDMI_FREEZE, VIDEO_ARX, VIDEO_ARY, VIDEO_ROTATE_CCW, fw_rotate, rot_mra.
-    // Reads: the gx_* video wires, ov_on, ov_rgb, rot_ccw, clk_sys, por, game_reset, status[119:118], mod_src,
+    // Reads: the gx_* video wires, pix_r/g/b (gx_r/g/b after pause.v), ov_on, ov_rgb, rot_ccw, clk_sys, por, game_reset, status[119:118], mod_src,
     //        ioctl_download, ioctl_index[7:0], ioctl_wr, ioctl_addr, ioctl_dout.
     // gx_top's 8-bit RGB (its colour DAC levels) with positive syncs.  CE_PIXEL is gx_top's 6.144 MHz pixel enable,
     // which pulses through the blanking (the framework's CE_PIXEL rule) and stops while the game is in reset (gx_ce
@@ -213,9 +232,9 @@ module tango_core (
     // (TANGO_VIDEO_ROTATE), and every game is portrait, so the core has no VIDEO_NO_ROTATE.
     assign CLK_VIDEO = clk_sys;
     assign CE_PIXEL  = gx_ce_pix;
-    assign VGA_R     = ov_on ? ov_rgb[23:16] : gx_r;
-    assign VGA_G     = ov_on ? ov_rgb[15:8]  : gx_g;
-    assign VGA_B     = ov_on ? ov_rgb[7:0]   : gx_b;
+    assign VGA_R     = ov_on ? ov_rgb[23:16] : pix_r;
+    assign VGA_G     = ov_on ? ov_rgb[15:8]  : pix_g;
+    assign VGA_B     = ov_on ? ov_rgb[7:0]   : pix_b;
     assign VGA_HS    = gx_hsync;
     assign VGA_VS    = gx_vsync;
     assign VGA_DE    = ~(gx_hblank | gx_vblank);
@@ -264,11 +283,12 @@ module tango_core (
     // SECTION 9: audio
     //
     // Drives: AUDIO_L, AUDIO_R, AUDIO_MIX (= 0, under TANGO_CORE_AUDIO_MIX).  Reads: clk_sys, CLK_PIX, gx_audio,
-    //         status[2:1].
+    //         status[2:1], cpu_hold.
     // gx_audio: signed 16-bit, Q3.13 volts, a new sample at 48 kHz.  Its DC is removed at 48 kHz (MiSTer's
     // DC_blocker, sys/iir_filter.v: y = x - x' + y' - y'/512), it is doubled to MiSTer's level and saturated, goes
     // through the Audio Boost option (rtl/tango/tg16_aboost.v: +15 dB, 4x, 2x, No; default +15 dB) and is crossed
-    // to CLK_PIX, the same sample on both channels.
+    // to CLK_PIX, the same sample on both channels.  While the CPU is held (cpu_hold: a pause, or hiscore.v's short
+    // RAM access) the output is 0, as Arcade-Galaxian.sv 402 mutes its mix on pause_cpu.
     // 48 kHz sample enable: 24.576 MHz / 512
     reg  [8:0]  aud_div = 9'd0;
     reg         aud_ce = 1'b0;
@@ -290,7 +310,8 @@ module tango_core (
     // doubled to MiSTer's level, saturated to +-32743: tg16_aboost's 4x and 2x curves turn the sign over for
     // |x| >= 32744 and >= 32764
     wire signed [18:0] dc_2 = {dc_y, 1'b0};
-    wire        [15:0] aud_lvl = (dc_2 >  19'sd32743) ? 16'd32743 :
+    wire        [15:0] aud_lvl = cpu_hold            ? 16'd0     :
+                                 (dc_2 >  19'sd32743) ? 16'd32743 :
                                  (dc_2 < -19'sd32743) ? 16'h8019 : dc_2[15:0];     // 8019 = -32743
     wire [15:0] aud_boost;
     tg16_aboost u_boost (.clk(clk_sys), .sel(status[2:1]), .x(aud_lvl), .y(aud_boost));
