@@ -87,7 +87,8 @@ module tango_core (
     // opens the in-core menu on them (Start + Select).  "jn" is the firmware's default guess (menu-tango
     // tango_padmap.c map_joystick): Fire A, Start 1P Start, Start 2P Select, Coin R, Service none, Pause L; without
     // it the name "Pause" would be guessed onto Start, the button of Start 1P.  Status: [0] Reset, [2:1] Audio Boost,
-    // [3] Debug overlay (GX_DBG_OV builds), [4] Pause when OSD is open (0 On), [5] Dim video after 10s (0 On).
+    // [3] Debug overlay (GX_DBG_OV builds), [4] Pause when OSD is open (0 On), [5] Dim video after 10s (0 On),
+    // [6] Joystick (0 4-way, 1 8-way; acts on game byte 06 only, gx_pad_map).
     localparam CONF_STR = {
         "Galaxian;;",
         "-;",
@@ -95,6 +96,7 @@ module tango_core (
         "O[2:1],Audio Boost,+15 dB,4x,2x,No;",
         "O[4],Pause when OSD is open,On,Off;",
         "O[5],Dim video after 10s,On,Off;",
+        "O[6],Joystick,4-way,8-way;",
 `ifdef GX_DBG_OV
         "O[3],Debug overlay,On,Off;",
 `endif
@@ -189,11 +191,12 @@ module tango_core (
     // SECTION 6: pads
     // The pad map (rtl/tango/gx_pad_map.v).
     // Drives: p1_up, p1_down, p1_left, p1_right, p1_fire, p2_up, p2_down, p2_left, p2_right, p2_fire, start1, start2,
-    //         coin, test.  Reads: clk_sys, mod, joystick_0, joystick_1.
-    // gx_pad_map u_pads (.clk(clk_sys), .mod(mod), .joystick_0(joystick_0), .joystick_1(joystick_1), and each output port to
+    //         coin, test.  Reads: clk_sys, mod, status[6], joystick_0, joystick_1.
+    // gx_pad_map u_pads (.clk(clk_sys), .mod(mod), .stick8(status[6]), .joystick_0(joystick_0), .joystick_1(joystick_1), and each output port to
     //     the wire of the same name).
     gx_pad_map u_pads (
-        .clk(clk_sys), .mod(mod), .joystick_0(joystick_0), .joystick_1(joystick_1),
+        .clk(clk_sys), .mod(mod), .stick8(status[6]),   // check_confstr: status[6] the Joystick entry
+        .joystick_0(joystick_0), .joystick_1(joystick_1),
         .p1_up(p1_up), .p1_down(p1_down), .p1_left(p1_left), .p1_right(p1_right), .p1_fire(p1_fire),
         .p2_up(p2_up), .p2_down(p2_down), .p2_left(p2_left), .p2_right(p2_right), .p2_fire(p2_fire),
         .start1(start1), .start2(start2), .coin(coin), .test(test)
