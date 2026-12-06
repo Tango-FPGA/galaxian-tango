@@ -6,14 +6,15 @@ Source: <https://github.com/MiSTer-devel/Arcade-Galaxian_MiSTer>, commit
 The T80 files are byte-identical to that commit (`rtl/T80/` there). They are never edited here: a change the Tango
 port needs goes into a build-time copy or a replacement file, listed in `NOTICE` with the reason.
 
-`hiscore.v` is upstream's `rtl/hiscore.v` (Hiscores_MiSTer version 0014) with the Tango changes T1-T5, which its
-header lists after the version history. The changes were made first in galaga-tango's copy of the module, and this
-file was copied from that copy byte for byte (CRLF line endings, tabs). The parameters are upstream's; T4 adds one
-input port, `vblank`. Licences: `NOTICE`.
+`hiscore.v` is upstream's `rtl/hiscore.v` (Hiscores_MiSTer version 0014) with the Tango changes T1-T7, which its
+header lists after the version history. The changes T1-T6 were made first in galaga-tango's copy of the module and
+T7 in scramble-tango's, and this file was copied from that copy byte for byte (CRLF line endings, tabs). T4 adds one
+input port, `vblank`; T7 adds the parameter `HS_START_GUARD` (default 1), which this core sets to 0
+(`rtl/tango_galaxian.v`). The other parameters are upstream's. Licences: `NOTICE`.
 
 | File | sha256 |
 |---|---|
-| `hiscore.v` | `488060e5bcdb26238555562f3aa40fb4818fdda114a2b2088b8d15d8cf0789a8` (upstream's: `668f30e0...`) |
+| `hiscore.v` | `fedab52dc628090db8bcc8399af617cbfb0a178680ef564b9be0c61cd59c4271` (upstream's: `668f30e0...`) |
 | `pause.v` | `5e8adb5ccfc6998524c0d4a42ed6cd357f76935cbf5ad0647a8661bca0f8fe3b` (byte-identical to upstream's `rtl/pause.v`) |
 | `T80/T80_Pack.vhd` | `90d5ea223629b169b25167de9ce2940b29a72cce24ede4a001a508d70ed7b193` |
 | `T80/T80_ALU.vhd` | `823a062b8be873505ac16e627351a5105101243a11483bf8f2446214893b739e` |

@@ -135,7 +135,7 @@ module tango_core (
     // Reads: clk_sys, game_reset, ioctl_upload, ioctl_download, ioctl_wr, ioctl_addr[24:0], ioctl_index[7:0],
     //        ioctl_dout, OSD_STATUS, hs_q, gx_vblank, gx_wd_reset, gx_r, gx_g, gx_b, joystick_0[9], joystick_1[9],
     //        status[5:4].
-    // hiscore.v (vendored, with the T1-T5 changes in its header): the .mra's hi-score table arrives at index 3, the
+    // hiscore.v (vendored, with the T1-T7 changes in its header): the .mra's hi-score table arrives at index 3, the
     // saved dump at index 4 and is written into the game RAM after a reset falling edge (game_reset, the same reset as
     // gx_top's, or gx_top's watchdog reset: the board's watchdog resets the game, and the restore re-arms on every
     // game reset); its start/end checks run once per frame from a vblank rise (T4); an upload of index 4 reads back
@@ -150,7 +150,8 @@ module tango_core (
 `endif
     hiscore #(
         .HS_ADDRESSWIDTH(11),
-        .CFG_LENGTHWIDTH(2)
+        .CFG_LENGTHWIDTH(2),
+        .HS_START_GUARD(0)        // T7: the tables' first saved byte is a BCD score digit (40A8, 8305): T3 alone
     ) u_hiscore (
         .clk(clk_sys),
         .paused(cpu_hold),

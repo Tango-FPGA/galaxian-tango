@@ -38,7 +38,8 @@
  0013 - 2021-09-01 -	Output configured signal for autosave option menu masking
  0014 - 2021-09-09 -	Fix turning on autosave w/o core reload 
 ============================================================================
- Tango FPGA changes (parameters unchanged; T4 adds the vblank input):
+ Tango FPGA changes (T4 adds the vblank input, T7 the HS_START_GUARD
+ parameter; the other ports and parameters are unchanged):
  T1 - Completing a dump download sets restoring_dump and, when the state
       machine is idle (SM_STOPPED), re-arms it at SM_INIT_RESTORE. A dump that
       arrives after core reset has been released is therefore pending restore
@@ -53,13 +54,14 @@
       passing restore start/end check, or by an OSD compare pass in which every
       entry's first byte equals its start value and its last byte equals its
       end value (the same values the restore checks); it is sticky until reset,
-      because a game legitimately changes those bytes later (e.g. a 6-digit
-      score or new initials in the last entry). Without it, a capture is also
+      because a game legitimately changes its end bytes later (e.g. a 6-digit
+      score or new initials in the last entry). The start bytes are checked
+      again on every capture (T6). Without table_valid, a capture is also
       allowed once START_WAIT has elapsed since reset release or config
       download (start_count, counted like the SM_TIMER wait), the config's own
       bound for the game having set up its table. RAM of a boot test shorter
-      than START_WAIT is therefore never captured; with START_WAIT = 0 the
-      behaviour is upstream's.
+      than START_WAIT is therefore never captured; with START_WAIT = 0 and
+      without T6 the behaviour is upstream's.
  T4 - A start/end check run for a restore begins only at the start of a
       vertical blank (new input vblank), so one check per frame, as MAME's
       hiscore plugin checks once per frame (plugins/hiscore/init.lua, the frame
@@ -74,6 +76,33 @@
       the previous entry's first byte (with Galaga's config, 8A20's 00 passed
       as 83ED's).  It now goes through SM_CHECKPREP, whose wait lets them
       settle.
+ T6 - A capture also needs every entry's first byte to hold its start value
+      in the compare pass that takes it, whatever table_valid and start_count
+      say. A game can leave its table without a core reset: a test mode
+      entered by a live DIP change draws its own screen over RAM the table
+      lives in (with Galaga's config, 83ED-83F2 hold test-screen tiles and
+      83ED is no longer 00). Without this check that RAM was captured and
+      restored as the table after the next reset. Only start bytes are
+      required, not end bytes, so a played table (6-digit score, new
+      initials) is still captured; the table captured before is kept.
+ T7 - Parameter HS_START_GUARD (default 1) switches the T6 check. With 1 a
+      capture needs every entry's first byte to hold its start value (T6).
+      With 0 that requirement is dropped and a capture needs only T3:
+      table_valid, a compare pass with every start and end value, or
+      START_WAIT elapsed. Until table_valid is set or START_WAIT has elapsed
+      T3 already requires a compare pass that includes every first byte, and
+      a core reset clears table_valid and restarts start_count, so RAM of a
+      boot or warm-reset RAM test is refused either way; 0 changes only the
+      captures after the table has been set up. A core clears it when a
+      configured entry's first byte is part of a score (the low digits of a
+      little-endian BCD score, the top digits of a big-endian one): a new
+      record changes that byte, and with T6 every later capture is refused
+      and the old table is kept. With 0, RAM that a test or service mode
+      draws over the table is captured once T3 allows it: a mode entered
+      without a core reset, or one entered at a reset (an input held
+      through the boot) that draws there after START_WAIT while no restore
+      is pending; a core clears it only when no game it runs has such a
+      mode.
 ============================================================================
 */
 
@@ -84,7 +113,8 @@ module hiscore
 	parameter HS_CONFIGINDEX=3,							// ioctl_index for config transfer
 	parameter HS_DUMPINDEX=4,								// ioctl_index for dump transfer
 	parameter CFG_ADDRESSWIDTH=4,							// Max size of RAM address for highscore.dat entries (default 4 = 16 entries max)
-	parameter CFG_LENGTHWIDTH=1							// Max size of length for each highscore.dat entries (default 1 = 256 bytes max)
+	parameter CFG_LENGTHWIDTH=1,							// Max size of length for each highscore.dat entries (default 1 = 256 bytes max)
+	parameter HS_START_GUARD=1							// T7: 1 = a capture needs every entry's start value (T6), 0 = T3 alone
 )
 (
 	input										clk,
@@ -271,6 +301,7 @@ reg	[19:0]							compare_length = 1'b0;
 reg										compare_nonzero = 1'b1;	// High after extract and compare if any byte returned is non-zero
 reg										compare_changed = 1'b1;	// High after extract and compare if any byte is different to current hiscore data
 reg										compare_valid = 1'b0;	// High after extract and compare if every entry's start/end values matched (T3)
+reg										compare_start = 1'b0;	// High after extract and compare if every entry's start value matched (T6)
 wire										check_mask = change_mask[compare_length]/* synthesis keep */;
 reg										dump_dirty = 1'b0;		// High if dump has changed since last save (or first load if no save has occurred)
 
@@ -467,6 +498,7 @@ begin
 							compare_nonzero <= 1'b0;
 							compare_changed <= 1'b0;
 							compare_valid <= 1'b1;
+							compare_start <= 1'b1;
 							compare_length <= 1'b0;
 							// Pause cpu and wait for next state
 							pause_cpu <= 1'b1;
@@ -509,7 +541,11 @@ begin
 								compare_nonzero <= 1'b1;
 							end
 							// T3: first byte of the entry must hold its start value, last byte its end value
-							if (ram_addr == {1'b0, addr_base} && data_from_ram != start_val) compare_valid <= 1'b0;
+							if (ram_addr == {1'b0, addr_base} && data_from_ram != start_val)
+							begin
+								compare_valid <= 1'b0;
+								compare_start <= 1'b0;	// T6
+							end
 							if (ram_addr == end_addr && data_from_ram != end_val) compare_valid <= 1'b0;
 							compare_length <= compare_length + 20'b1;
 							// Move to next entry when last address is reached
@@ -547,9 +583,10 @@ begin
 							reading_scores <= 1'b0;
 							if (compare_valid == 1'b1) table_valid <= 1'b1;
 							// T3: never capture a table the game has not set up yet
+							// T6: nor RAM whose entries do not start with their start values (unless HS_START_GUARD is 0, T7)
 							// T2: never overwrite a dump that is downloading or pending restore
 							if (compare_changed == 1'b1 && compare_nonzero == 1'b1 && (table_valid == 1'b1 || compare_valid == 1'b1 || start_count >= START_WAIT)
-								&& restoring_dump == 1'b0 && downloading_dump == 1'b0)
+								&& (compare_start == 1'b1 || HS_START_GUARD == 0) && restoring_dump == 1'b0 && downloading_dump == 1'b0)
 							begin
 								// If high scores have changed and are not blank, update the hiscore data from extract buffer
 								dump_dirty <= 1'b1;

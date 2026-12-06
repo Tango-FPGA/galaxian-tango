@@ -1,6 +1,6 @@
 # galaxian-tango -- the Galaxian family for the Tango FPGA system
 
-**Version 2026-12-04** (date code `20261204`)
+**Version 2026-12-06** (date code `20261206`)
 
 galaxian-tango runs the **Namco Galaxian arcade hardware and its relatives** on the Tango FPGA system for the
 **Sipeed Tang Console 138K**: Galaxian, Moon Cresta, King and Balloon (with its speech board), UniWar S, Pisces, Black
@@ -16,6 +16,12 @@ Like every Tango core it is built on the framework [sys-tango](https://github.co
 repository includes as a git submodule at `sys/`. The BL616 firmware that reads the `.mra`, loads the core and draws
 its menu is [firmware-tango](https://github.com/Tango-FPGA/firmware-tango); the launcher is
 [menu-tango](https://github.com/Tango-FPGA/menu-tango).
+
+## Support and news
+
+Support Tango FPGA and get news on the latest updates and core releases at https://www.patreon.com/cw/TangoFPGA
+
+Guides and documentation: the [Tango FPGA wiki](https://github.com/Tango-FPGA/docs-tango/wiki).
 
 ## Contents
 
@@ -34,7 +40,7 @@ BL616 (older versions cannot select the game or load the hi-score table), and
 card"), and your own ROM sets in MAME's format.
 
 The core is in this repository's **`releases/`** folder, one file per release named `Arcade-galaxian_<YYYYMMDD>.bin`
-(this version: `releases/Arcade-galaxian_20261204.bin`). Take the latest (the newest date) and copy it to the
+(this version: `releases/Arcade-galaxian_20261206.bin`). Take the latest (the newest date) and copy it to the
 card's `/_Arcade/cores/` under the same name.
 
 | On the card | What |
@@ -92,6 +98,10 @@ The other games always read the d-pad as it is.
 **Hi-scores:** the games whose `.mra` declares a hi-score table keep it between launches: the firmware saves the table
 as a `.nvm` file when you leave the game for the launcher and loads it again at the next launch.
 
+**Video rate:** the board's frame is 384 x 264 pixels at 6.144 MHz, 60.606 Hz. The HDMI output runs at that rate (the
+framework's native-rate mode, MiSTer's `vsync_adjust`), so no frame is dropped or repeated; `VSYNC_ADJUST=0` in
+`Tango.ini` gives a fixed 60.000 Hz output instead.
+
 ## Building from source
 
 You need, on Linux (x86-64):
@@ -125,7 +135,7 @@ failed; the `.txt` holds the gate's report, the resource use and the netlists' s
 on-screen debug overlay (`rtl/tango/gx_dbg_ov.v`, written by `tools/gen_gx_dbg_ov.py`); release builds leave it out.
 
 `TANGO_BUILD_DATE=<YYMMDD>` sets the build date the menu shows (`V,v<YYMMDD>`; the default is today); this release's
-`releases/Arcade-galaxian_20261204.bin` was built with `TANGO_BUILD_DATE=261204`, and the same command with that
+`releases/Arcade-galaxian_20261206.bin` was built with `TANGO_BUILD_DATE=261206`, and the same command with that
 date rebuilds it bit for bit (Gowin V1.9.11.03, GHDL 4.1.0). The build's timing depends on placement, which changes
 with the build date: if its STA gate fails, build again with another `TANGO_BUILD_DATE`.
 
@@ -138,7 +148,7 @@ with the build date: if its STA gate fails, build again with another `TANGO_BUIL
 | `rtl/tango_galaxian.v` | the core (module `tango_core`): the framework's interface around `gx_top`, the ROM / DIP / hi-score downloads, the pads, rotation, audio and the Audio Boost |
 | `rtl/galaxian_clocks.v`, `rtl/pll_galaxian_mod.v` | the core's clock: 50 MHz to 24.576 MHz (+11 ppm) |
 | `rtl/tango/` | the wrapper's own modules: the download decode, the hi-score reset sequencer, the pad map, the Audio Boost `tg16_aboost.v`, the dev build's debug overlay `gx_dbg_ov.v` |
-| `rtl/galaxian/` | the T80 CPU from Arcade-Galaxian_MiSTer, unchanged, MiSTer's hi-score module `hiscore.v` with five changes, and Jim Gregory's `pause.v` (Pause_MiSTer), unchanged (`rtl/galaxian/README.md`: the commit and each file's sha256) |
+| `rtl/galaxian/` | the T80 CPU from Arcade-Galaxian_MiSTer, unchanged, MiSTer's hi-score module `hiscore.v` with seven changes (the shared Tango copy; this core sets its `HS_START_GUARD` to 0), and Jim Gregory's `pause.v` (Pause_MiSTer), unchanged (`rtl/galaxian/README.md`: the commit and each file's sha256) |
 | `mra/` | the `.mra` files: one per game, clones and bootlegs in `mra/_alternatives/` |
 | `build/` | the Gowin build, the GHDL netlist script and its file list, the core's timing constraints |
 | `tools/` | the netlist post-processors (`ghdl_fix_verilog.py`, `ghdl_suffix_modules.py`), the generators of the sound, mixer, filter and colour constants in `rtl/gx/` (`gx_snd_coefs.py`, `gx_snd_consts.py`, `gx_mix_coefs.py`, `gx_kb_filter.py`, `gx_colour_levels.py`) and of the debug overlay (`gen_gx_dbg_ov.py`) |

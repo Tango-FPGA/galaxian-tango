@@ -35,8 +35,10 @@ Vendored upstream files (rtl/galaxian/; rtl/galaxian/README.md has each file's s
     game's table only once it is trustworthy (its start/end values seen valid since reset, or START_WAIT elapsed since
     reset); T4, a restore's start/end check run begins only at a vertical-blank rise, so one per frame, on a new
     input port, vblank; T5, the start check of the second and later entries waits for the config tables to follow
-    the entry counter, so it reads that entry's own first byte.  The parameters are unchanged.  The changes were
-    made first in galaga-tango's copy of the module (the same authors).
+    the entry counter, so it reads that entry's own first byte; T6, a capture also needs every entry's first byte at
+    its start value in the capturing pass; T7, a parameter HS_START_GUARD (default 1) switches T6 off at 0, which this
+    core uses.  The other parameters are unchanged.  The changes T1-T6 were made first in galaga-tango's copy of the
+    module and T7 in scramble-tango's (the same authors).
   - rtl/galaxian/pause.v: "Generic pause handling for MiSTer cores" (https://github.com/JimmyStones/Pause_MiSTer,
     as in MiSTer-devel/Arcade-Galaxian_MiSTer), unchanged, Copyright (c) 2021 Jim Gregory, GNU General Public
     License, version 3 or (at your option) any later version, as its header says.
