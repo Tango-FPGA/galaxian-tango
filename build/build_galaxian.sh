@@ -54,10 +54,12 @@ if [ "${DBGOV:-0}" = 1 ]; then
     FILES="$DEF $FILES $ROOT/rtl/tango/gx_dbg_ov.v"
 fi
 # TANGO_VSYNC_ADJUST=1 TANGO_VSYNC_DEFAULT=1: native-rate HDMI (sys/README.md, "Native-rate video"). The board's frame
-# is 405504 clk_sys clocks at 24.576 MHz (384 x 264 pixels at 6.144 MHz) = 60.606 Hz; tango_vsync measures it and
-# plans the 720p totals closest to it at 74.25 MHz, so no frame is dropped or repeated. Tango.ini VSYNC_ADJUST=0
-# selects the fixed 60.000 Hz raster.
-OPTS="TANGO_VIDEO_ASCAL=1 TANGO_VIDEO_DDR3=1 TANGO_VIDEO_OPTS=1 TANGO_VIDEO_PROC=1 TANGO_VIDEO_ASCAL_MAXW=256 TANGO_IOCTL_UPLOAD=1 TANGO_VIDEO_ROTATE=1 TANGO_VIDEO_ROTATE_CCW=1 TANGO_VSYNC_ADJUST=1 TANGO_VSYNC_DEFAULT=1"
+# is 405504 clk_sys clocks at 24.576 MHz (384 x 264 pixels at 6.144 MHz) = 60.606061 Hz; tango_vsync measures it and
+# plans the 720p totals closest to it. TANGO_HDMI_PLL=75600 TANGO_HDMI_RETUNE=1 (sys/README.md): native mode runs
+# clk_pix at 75.6 MHz, where 1650 x 756 = 60.606061 Hz, the board's rate (gx_clk is exact, so 0 ppm planned); at
+# 74.25 MHz the closest totals, 1651 x 742, are +67 ppm. Tango.ini VSYNC_ADJUST=0 retunes to 74.25 MHz, the fixed
+# 1650 x 750 = 60.000 Hz raster.
+OPTS="TANGO_VIDEO_ASCAL=1 TANGO_VIDEO_DDR3=1 TANGO_VIDEO_OPTS=1 TANGO_VIDEO_PROC=1 TANGO_VIDEO_ASCAL_MAXW=256 TANGO_IOCTL_UPLOAD=1 TANGO_VIDEO_ROTATE=1 TANGO_VIDEO_ROTATE_CCW=1 TANGO_VSYNC_ADJUST=1 TANGO_VSYNC_DEFAULT=1 TANGO_HDMI_PLL=75600 TANGO_HDMI_RETUNE=1"
 CSDC="$ROOT/build/galaxian_ddr3.sdc"
 START=$(mktemp); trap 'rm -f "$START"' EXIT
 set +e

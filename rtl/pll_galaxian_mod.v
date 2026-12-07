@@ -1,24 +1,26 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 the Tango authors
-// pll_galaxian_MOD -- 50 MHz (the board oscillator) -> 24.576 MHz, the Galaxian core's single system clock (the
-// core makes its 12.288 / 6.144 / 3.072 / 1.536 MHz enables from it).  One GW5AST PLL primitive.  Primitive: Gowin
-// UG306-1.0.4E (Arora V Clock User Guide) 5.1: ports Table 5-2, parameters Table 5-3, frequencies "Functional
-// Description", phase "Phase Shift".
-//   Fpfd = 50 / IDIV 2 = 25 MHz; Fvco = 25 x FBDIV 1 x MDIV 29 = 725 MHz; CLKOUT0 = 725 / ODIV0 (29 + 4/8)
-//   = 24,576,271.19 Hz: +11 ppm against 24.576 MHz.
-// Found by an exhaustive search over IDIV 1..2, MDIV 17..34 (the charge-pump band PLL_INIT's table covers), ODIV0
-// 1..128 and ODIV0_FRAC 0..7, minimising |out - 24.576 MHz| with 400 MHz <= Fvco <= 1200 MHz.  Exact is not
-// reachable from 50 MHz in that band: 24.576 / 50 = 1536 / 3125, and 3125 = 5^5.
+// pll_galaxian_MOD -- one GW5AST PLL primitive, CLKOUT0 only: Fout = FCLKIN / IDIV x MDIV / (ODIV0 + ODIV0_FRAC / 8).
+// Primitive: Gowin UG306-1.0.4E (Arora V Clock User Guide) 5.1: ports Table 5-2, parameters Table 5-3, frequencies
+// "Functional Description", phase "Phase Shift".  Windows the tool enforces on this part: PFD (FCLKIN / IDIV)
+// 19..81.25 MHz (PA2078, an error), VCO 650..1300 MHz (PA1019, a warning).
+// rtl/galaxian_clocks.v cascades two of them, 50 -> 48 -> 24.576 MHz exactly (the derivation is there).
 // The PLL's charge pump and loop filter are set at run time by PLL_INIT (rtl/galaxian_clocks.v): it holds RESET
 // while it steps ICPSEL / LPFRES through its table, and reports LOCK once a setting locks.
 // Adapted from scramble-tango rtl/pll_scramble_mod.v (the same authors), in galaga-tango rtl/pll_galaga_mod.v's
 // layout.
 // Instance name PLL_inst: the timing reports and placement constraints name it.
 `default_nettype none
-module pll_galaxian_MOD (
+module pll_galaxian_MOD #(
+    parameter         FCLKIN     = "50",  // CLKIN frequency, MHz (a string, as the primitive takes it)
+    parameter integer IDIV       = 1,     // input divider
+    parameter integer MDIV       = 24,    // VCO multiplier (integer; MDIV_FRAC 0)
+    parameter integer ODIV0      = 25,    // CLKOUT0 divider, integer part
+    parameter integer ODIV0_FRAC = 0      // CLKOUT0 divider, eighths
+) (
     output wire       lock,       // PLL lock (to PLL_INIT)
-    output wire       clkout0,    // 24.576 MHz
-    input  wire       clkin,      // 50 MHz
+    output wire       clkout0,    // Fout
+    input  wire       clkin,      // FCLKIN
     input  wire       reset,      // from PLL_INIT
     input  wire [5:0] icpsel,     // charge-pump current, from PLL_INIT
     input  wire [2:0] lpfres,     // loop-filter resistor, from PLL_INIT
@@ -26,13 +28,12 @@ module pll_galaxian_MOD (
 );
     wire clkout1, clkout2, clkout3, clkout4, clkout5, clkout6, clkfbout;   // unused outputs
     PLL #(
-        .FCLKIN("50"),                                           // the reference frequency on CLKIN, MHz
-        .IDIV_SEL(2),                                            // input divider: Fpfd = 50 / 2 = 25 MHz
+        .FCLKIN(FCLKIN),                                         // the reference frequency on CLKIN, MHz
+        .IDIV_SEL(IDIV),                                         // input divider: Fpfd = FCLKIN / IDIV
         .FBDIV_SEL(1),                                           // feedback divider 1
         .CLKFB_SEL("INTERNAL"),                                  // feedback taken inside the PLL (CLKFB unused)
-        // VCO multiplier 29 + 0/8: Fvco = 25 x 1 x 29 = 725 MHz
-        .MDIV_SEL(29), .MDIV_FRAC_SEL(0),
-        .ODIV0_SEL(29), .ODIV0_FRAC_SEL(4),                      // CLKOUT0 = Fvco / (29 + 4/8) = 24.576 MHz
+        .MDIV_SEL(MDIV), .MDIV_FRAC_SEL(0),                      // Fvco = Fpfd x 1 x MDIV
+        .ODIV0_SEL(ODIV0), .ODIV0_FRAC_SEL(ODIV0_FRAC),          // CLKOUT0 = Fvco / (ODIV0 + ODIV0_FRAC / 8)
         .ODIV1_SEL(54),                                          // channel 1 divider (output off)
         .ODIV2_SEL(54),                                          // channel 2 divider (output off)
         .ODIV3_SEL(54),                                          // channel 3 divider (output off)
@@ -98,7 +99,7 @@ module pll_galaxian_MOD (
         .ENCLK0(1'b1), .ENCLK1(1'b1), .ENCLK2(1'b1), .ENCLK3(1'b1), // channel output enables: always on
         .ENCLK4(1'b1), .ENCLK5(1'b1), .ENCLK6(1'b1),             // (the same)
         .SSCPOL(1'b0), .SSCON(1'b0), .SSCMDSEL(7'd0), .SSCMDSEL_FRAC(3'd0), // spread spectrum: off
-        .CLKOUT0(clkout0), .CLKOUT1(clkout1), .CLKOUT2(clkout2), .CLKOUT3(clkout3), // 24.576 MHz out; CLKOUT1-3 unused
+        .CLKOUT0(clkout0), .CLKOUT1(clkout1), .CLKOUT2(clkout2), .CLKOUT3(clkout3), // Fout; CLKOUT1-3 unused
         .CLKOUT4(clkout4), .CLKOUT5(clkout5), .CLKOUT6(clkout6), .CLKFBOUT(clkfbout)  // unused
     );
 endmodule

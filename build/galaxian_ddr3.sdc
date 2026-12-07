@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 the Tango authors
 // galaxian_ddr3.sdc -- the core clock of build/build_galaxian.sh (TANGO_VIDEO_DDR3: no SDRAM clock; build_core.sh
-// adds the DDR3's own clocks to the clock-group line below).  clk_sys is the PLL's CLKOUT0 (rtl/galaxian_clocks.v,
-// rtl/pll_galaxian_mod.v): 725 MHz / 29.5 = 24.576271 MHz, period 40.690 ns.  It is named at the PLL primitive's
+// adds the DDR3's own clocks to the clock-group line below).  clk_sys is PLL B's CLKOUT0 (rtl/galaxian_clocks.v,
+// rtl/pll_galaxian_mod.v): 1152 MHz / 46.875 = 24.576000 MHz, period 40.690 ns.  It is named at the PLL primitive's
 // output pin because the wrapper's net alias does not survive synthesis.  TA1123 (STA's own PLL frequency differs:
 // it ignores the ODIV0 fraction) is expected.
 // Adapted from scramble-tango build/scramble_ddr3.sdc (the same authors; the same 24.576 MHz clock).
